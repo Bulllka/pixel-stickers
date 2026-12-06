@@ -1,7 +1,7 @@
 {
   "name": "pixel-stickers",
   "productName": "Pixel Stickers",
-  "version": "1.4.1",
+  "version": "1.5.0",
   "description": "Піксельні стікери-справи на робочому столі (16-bit стиль)",
   "main": "src/main.js",
   "private": true,

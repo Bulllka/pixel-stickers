@@ -12,6 +12,8 @@ contextBridge.exposeInMainWorld('stickerApi', {
   unshare: () => ipcRenderer.invoke('share:stop'),
   copyCode: () => ipcRenderer.send('share:copy'),
   openSettings: (field) => ipcRenderer.send('settings:open', field),
+  menu: (info) => ipcRenderer.send('sticker:menu', info),
+  onAction: listen('sticker:action'),
   onData: listen('sticker:data'),
   onShare: listen('sticker:share'),
   onSettings: listen('sticker:settings'),

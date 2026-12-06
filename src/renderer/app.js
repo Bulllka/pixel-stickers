@@ -1,6 +1,7 @@
 (async function () {
   const api = window.stickerApi;
   const { TOP, SH, F, THEMES, drawPaper, iconSprites, checkSprites, swatchSprite, pixelUnit } = window.Pixel;
+  const Rich = window.Rich;
 
   const data = await api.get();
   if (!data) return;
@@ -24,7 +25,18 @@
   }
   // Порожні рядки не зберігаємо й не надсилаємо другу — вони живуть лише у вікні.
   function save() {
-    api.update({ items: st.items.filter((it) => it.text.trim() !== '' || it.done) });
+    api.update({
+      items: st.items
+        .filter((it) => it.text.trim() !== '' || it.done)
+        .map((it) => (it.rich ? { id: it.id, text: it.text, done: it.done, rich: it.rich } : { id: it.id, text: it.text, done: it.done })),
+    });
+  }
+  // Записує в справу текст і форматування з шматків
+  function setRuns(it, runs) {
+    it.text = Rich.plain(runs);
+    const r = Rich.norm(runs);
+    if (r) it.rich = r;
+    else delete it.rich;
   }
 
   // ---------- спрайти ----------
@@ -39,16 +51,25 @@
   root.style.setProperty('--cb-off', `url(${cb.off})`);
   root.style.setProperty('--cb-on', `url(${cb.on})`);
 
+  let U = 3;
+  let PW = 0;
   const FONT_PX = { s: 15, m: 18, l: 22 };
+  const TOOL_IDS = { new: '#btn-new', color: '#btn-color', share: '#btn-share', settings: '#btn-settings', del: '#btn-del' };
+  let toolbar = { hover: false, hide: [] };
   function applySettings(s) {
-    if (s && FONT_PX[s.fontSize]) root.style.setProperty('--fs', FONT_PX[s.fontSize] + 'px');
+    if (!s) return;
+    if (FONT_PX[s.fontSize]) root.style.setProperty('--fs', FONT_PX[s.fontSize] + 'px');
+    if (s.toolbar) {
+      toolbar = s.toolbar;
+      for (const [k, sel] of Object.entries(TOOL_IDS)) $(sel).hidden = toolbar.hide.includes(k);
+      document.body.classList.toggle('tools-hover', !!toolbar.hover);
+      if (PW) layout();
+    }
   }
   applySettings(data.settings);
 
   // ---------- розкладка та малювання ----------
 
-  let U = 3;
-  let PW = 0;
   function place(el, x, y, w, h) {
     el.style.left = x * U + 'px';
     el.style.top = y * U + 'px';
@@ -71,7 +92,8 @@
     const { pw, ph } = drawPaper(canvas, lw, lh, THEMES[st.color], st.id);
     PW = pw;
 
-    const toolsW = 5 * 9 + 4;
+    const shown = Object.values(TOOL_IDS).filter((sel) => !$(sel).hidden).length;
+    const toolsW = Math.max(0, shown * 9 + shown - 1);
     place($('#drag'), 0, 0, pw, TOP + 13);
     place($('#tools'), pw - 4 - toolsW, TOP + 3);
     place(palette, Math.max(2, pw - 4 - 72), TOP + 13);
@@ -98,16 +120,7 @@
     return sel.rangeCount && sel.getRangeAt(0).collapsed;
   }
   function setCaret(el, off) {
-    el.focus();
-    el.normalize();
-    const r = document.createRange();
-    const tn = el.firstChild;
-    if (tn && tn.nodeType === Node.TEXT_NODE) r.setStart(tn, Math.max(0, Math.min(off, tn.textContent.length)));
-    else r.setStart(el, 0);
-    r.collapse(true);
-    const sel = getSelection();
-    sel.removeAllRanges();
-    sel.addRange(r);
+    Rich.setSel(el, Math.min(off, el.textContent.length));
   }
 
   const textEl = (id) => list.querySelector(`.row[data-id="${CSS.escape(id)}"] .text`);
@@ -150,16 +163,21 @@
 
     const tx = document.createElement('div');
     tx.className = 'text';
-    tx.contentEditable = 'plaintext-only';
+    tx.contentEditable = 'true';
     tx.spellcheck = false;
     tx.dataset.ph = 'нова справа…';
-    tx.textContent = it.text;
+    Rich.render(tx, Rich.runsOf(it));
 
     tx.addEventListener('input', () => {
       if (tx.textContent === '') tx.textContent = '';
-      it.text = tx.textContent.replace(/\n/g, ' ');
+      setRuns(it, Rich.read(tx));
       save();
     });
+    // браузерне форматування (Ctrl+B тощо) і перетягування HTML не пускаємо — лише наше
+    tx.addEventListener('beforeinput', (e) => {
+      if (e.inputType.startsWith('format') || e.inputType === 'insertFromDrop' || e.inputType === 'insertParagraph') e.preventDefault();
+    });
+    tx.addEventListener('drop', (e) => e.preventDefault());
     tx.addEventListener('keydown', (e) => onKey(e, it, tx));
     tx.addEventListener('paste', (e) => onPaste(e, it, tx));
     tx.addEventListener('blur', () => {
@@ -179,13 +197,18 @@
   function onKey(e, it, tx) {
     const i = indexOf(it);
     const len = tx.textContent.length;
+    const fmtKey = { KeyB: 'b', KeyI: 'i', KeyU: 'u' }[e.code];
 
-    if (e.key === 'Enter') {
+    if ((e.ctrlKey || e.metaKey) && fmtKey) {
+      e.preventDefault();
+      format(fmtKey);
+    } else if (e.key === 'Enter') {
       e.preventDefault();
       const off = caretOffset(tx);
-      const after = it.text.slice(off);
-      it.text = it.text.slice(0, off);
-      const ni = newItem(after);
+      const runs = Rich.runsOf(it);
+      setRuns(it, Rich.slice(runs, 0, off));
+      const ni = newItem();
+      setRuns(ni, Rich.slice(runs, off));
       st.items.splice(i + 1, 0, ni);
       renderItems(ni.id, 0);
       save();
@@ -193,14 +216,14 @@
       e.preventDefault();
       const prev = st.items[i - 1];
       const join = prev.text.length;
-      prev.text += it.text;
+      setRuns(prev, Rich.concat(Rich.runsOf(prev), Rich.runsOf(it)));
       st.items.splice(i, 1);
       renderItems(prev.id, join);
       save();
     } else if (e.key === 'Delete' && i < st.items.length - 1 && selectionCollapsed() && caretOffset(tx) === len) {
       e.preventDefault();
       const next = st.items[i + 1];
-      it.text += next.text;
+      setRuns(it, Rich.concat(Rich.runsOf(it), Rich.runsOf(next)));
       st.items.splice(i + 1, 1);
       renderItems(it.id, len);
       save();
@@ -224,14 +247,14 @@
       return;
     }
     const off = caretOffset(tx);
-    const head = it.text.slice(0, off);
-    const tail = it.text.slice(off);
-    it.text = head + lines[0];
+    const runs = Rich.runsOf(it);
+    const tail = Rich.slice(runs, off);
+    setRuns(it, Rich.concat(Rich.slice(runs, 0, off), [{ t: lines[0] }]));
     const added = lines.slice(1).map((l) => newItem(l));
-    added[added.length - 1].text += tail;
-    st.items.splice(indexOf(it) + 1, 0, ...added);
     const last = added[added.length - 1];
-    renderItems(last.id, last.text.length - tail.length);
+    setRuns(last, Rich.concat([{ t: last.text }], tail));
+    st.items.splice(indexOf(it) + 1, 0, ...added);
+    renderItems(last.id, last.text.length - Rich.plain(tail).length);
     save();
   }
 
@@ -244,6 +267,115 @@
     st.items.push(ni);
     list.appendChild(rowEl(ni));
     focusItem(ni.id);
+  });
+
+  // ---------- міні-редактор ----------
+
+  const fmtbar = $('#fmtbar');
+  const activeText = () => {
+    const a = document.activeElement;
+    return a && a.classList && a.classList.contains('text') ? a : null;
+  };
+  const itemOf = (tx) => st.items.find((x) => x.id === tx.closest('.row').dataset.id);
+
+  // key: b/i/u (перемикач), c/h (колір/маркер, null — зняти), clear
+  function format(key, value) {
+    const tx = activeText();
+    if (!tx) return;
+    const it = itemOf(tx);
+    if (!it) return;
+    let sel = Rich.getSel(tx) || { s: 0, e: 0 };
+    const whole = sel.s === sel.e;
+    const s = whole ? 0 : Math.min(sel.s, sel.e);
+    const e = whole ? tx.textContent.length : Math.max(sel.s, sel.e);
+    if (s === e) return;
+    let runs = Rich.read(tx);
+    if (key === 'b' || key === 'i' || key === 'u') runs = Rich.apply(runs, s, e, key, Rich.has(runs, s, e, key) ? null : true);
+    else if (key === 'c' || key === 'h') runs = Rich.apply(runs, s, e, key, value && !Rich.has(runs, s, e, key, value) ? value : null);
+    else if (key === 'clear') runs = Rich.apply(runs, s, e, 'clear');
+    Rich.render(tx, runs);
+    setRuns(it, runs);
+    whole ? Rich.setSel(tx, sel.s) : Rich.setSel(tx, s, e);
+    save();
+    updateFmtbar();
+  }
+
+  for (const [c, col] of Object.entries(Rich.INKS)) {
+    const b = document.createElement('button');
+    b.className = 'fb ink';
+    b.dataset.k = 'c';
+    b.dataset.v = c;
+    b.textContent = 'А';
+    b.style.color = col;
+    b.title = 'Колір тексту';
+    $('#fb-inks').appendChild(b);
+  }
+  for (const [h, col] of Object.entries(Rich.MARKS)) {
+    const b = document.createElement('button');
+    b.className = 'fb mark';
+    b.dataset.k = 'h';
+    b.dataset.v = h;
+    b.textContent = 'А';
+    b.style.background = col;
+    b.title = 'Маркер';
+    $('#fb-marks').appendChild(b);
+  }
+  fmtbar.addEventListener('mousedown', (e) => e.preventDefault()); // не губити виділення
+  fmtbar.addEventListener('click', (e) => {
+    const b = e.target.closest('.fb');
+    if (b) format(b.dataset.k, b.dataset.v || null);
+  });
+
+  function updateFmtbar() {
+    const tx = activeText();
+    const sel = tx && Rich.getSel(tx);
+    if (!tx || !sel || sel.s === sel.e) {
+      fmtbar.classList.remove('open');
+      return;
+    }
+    const s = Math.min(sel.s, sel.e), e = Math.max(sel.s, sel.e);
+    const runs = Rich.read(tx);
+    for (const b of fmtbar.querySelectorAll('.fb')) {
+      const k = b.dataset.k;
+      const on = k === 'clear' ? false : Rich.has(runs, s, e, k, b.dataset.v || true);
+      b.classList.toggle('on', on);
+    }
+    fmtbar.classList.add('open');
+    const rect = getSelection().getRangeAt(0).getBoundingClientRect();
+    const bw = fmtbar.offsetWidth, bh = fmtbar.offsetHeight;
+    let x = rect.left + rect.width / 2 - bw / 2;
+    let y = rect.top - bh - 6;
+    if (y < 4) y = rect.bottom + 6;
+    x = Math.max(4, Math.min(innerWidth - bw - 4, x));
+    y = Math.max(4, Math.min(innerHeight - bh - 4, y));
+    fmtbar.style.left = Math.round(x) + 'px';
+    fmtbar.style.top = Math.round(y) + 'px';
+  }
+  document.addEventListener('selectionchange', updateFmtbar);
+  list.addEventListener('scroll', () => fmtbar.classList.remove('open'));
+
+  // ---------- меню на правий клік ----------
+
+  document.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    const tx = e.target.closest && e.target.closest('.text');
+    const sel = tx && Rich.getSel(tx);
+    api.menu({ inText: !!tx, hasSelection: !!(sel && sel.s !== sel.e) });
+  });
+  api.onAction((a) => {
+    if (a.type === 'color' && THEMES[a.value]) {
+      st.color = a.value;
+      applyTheme();
+      layout();
+      markSwatch();
+      api.update({ color: a.value });
+    } else if (a.type === 'share') {
+      togglePopup(sharebox);
+    } else if (a.type === 'delete') {
+      $('#btn-del').click();
+    } else if (a.type === 'fmt') {
+      format(a.value);
+    }
   });
 
   // ---------- оновлення від друга ----------

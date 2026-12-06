@@ -22,7 +22,9 @@ const DEFAULT_SETTINGS = {
   defaultColor: 'parchment',
   name: '',
   score: 0,
+  toolbar: { hover: false, hide: [] },
 };
+const TOOL_KEYS = ['new', 'color', 'share', 'settings', 'del'];
 
 let store = { version: 2, settings: { ...DEFAULT_SETTINGS }, stickers: [] };
 const storeFile = () => path.join(app.getPath('userData'), 'stickers.json');
@@ -39,6 +41,8 @@ function loadStore() {
     }
   }
   store.stickers.forEach(model.normalizeSticker);
+  const tb = store.settings.toolbar;
+  if (!tb || typeof tb !== 'object' || !Array.isArray(tb.hide)) store.settings.toolbar = { hover: false, hide: [] };
 }
 
 let saveTimer = null;
@@ -193,6 +197,10 @@ function openWindow(sticker, { focus = false } = {}) {
   win.on('blur', () => {
     if (store.settings.layer === 'desktop') zorder.sendToBottom(win);
   });
+  win.on('system-context-menu', (e) => {
+    e.preventDefault();
+    showStickerMenu(win);
+  });
   win.on('closed', () => windows.delete(sticker.id));
   return win;
 }
@@ -298,6 +306,10 @@ ipcMain.on('trash:done', (e, points) => {
 
 // ---------- налаштування ----------
 
+function stickerSettings() {
+  return { fontSize: store.settings.fontSize, toolbar: store.settings.toolbar };
+}
+
 function settingsView() {
   const st = store.settings;
   return {
@@ -308,6 +320,7 @@ function settingsView() {
     name: st.name,
     score: st.score,
     canDesktop: zorder.canDesktop(),
+    toolbar: st.toolbar,
     update: updater.view,
   };
 }
@@ -363,9 +376,15 @@ ipcMain.on('settings:set', (e, patch) => {
     applyAutostart(st.autostart);
     buildTrayMenu();
   }
-  if (FONT_SIZES.includes(patch.fontSize)) {
-    st.fontSize = patch.fontSize;
-    for (const win of windows.values()) win.webContents.send('sticker:settings', { fontSize: st.fontSize });
+  if (FONT_SIZES.includes(patch.fontSize)) st.fontSize = patch.fontSize;
+  if (patch.toolbar && typeof patch.toolbar === 'object') {
+    st.toolbar = {
+      hover: !!patch.toolbar.hover,
+      hide: (Array.isArray(patch.toolbar.hide) ? patch.toolbar.hide : []).filter((k) => TOOL_KEYS.includes(k)),
+    };
+  }
+  if (patch.fontSize || patch.toolbar) {
+    for (const win of windows.values()) win.webContents.send('sticker:settings', stickerSettings());
   }
   if (model.COLORS.includes(patch.defaultColor)) st.defaultColor = patch.defaultColor;
   if (typeof patch.name === 'string') {
@@ -408,7 +427,7 @@ const stickerIdOf = (e) => BrowserWindow.fromWebContents(e.sender)?.stickerId;
 ipcMain.handle('sticker:get', (e) => {
   const s = findSticker(stickerIdOf(e));
   if (!s) return null;
-  return { ...viewOf(s), share: shareInfo(s), settings: { fontSize: store.settings.fontSize } };
+  return { ...viewOf(s), share: shareInfo(s), settings: stickerSettings() };
 });
 
 ipcMain.on('sticker:update', (e, patch) => {
@@ -469,6 +488,50 @@ ipcMain.on('share:copy', (e) => {
 });
 
 ipcMain.on('settings:open', (e, field) => openSettings(typeof field === 'string' ? field : null));
+
+const COLOR_NAMES = { parchment: 'Пергамент', butter: 'Масло', peach: 'Персик', rose: 'Троянда', mint: "М'ята", sky: 'Небо' };
+
+function showStickerMenu(win, info = {}) {
+  const s = findSticker(win.stickerId);
+  if (!s) return;
+  const act = (a) => () => !win.isDestroyed() && win.webContents.send('sticker:action', a);
+  const tpl = [];
+  if (info.inText) {
+    tpl.push(
+      { label: 'Вирізати', role: 'cut', enabled: !!info.hasSelection },
+      { label: 'Копіювати', role: 'copy', enabled: !!info.hasSelection },
+      { label: 'Вставити', role: 'paste' },
+      {
+        label: 'Формат',
+        submenu: [
+          { label: 'Жирний', accelerator: 'CmdOrCtrl+B', click: act({ type: 'fmt', value: 'b' }) },
+          { label: 'Курсив', accelerator: 'CmdOrCtrl+I', click: act({ type: 'fmt', value: 'i' }) },
+          { label: 'Підкреслений', accelerator: 'CmdOrCtrl+U', click: act({ type: 'fmt', value: 'u' }) },
+          { type: 'separator' },
+          { label: 'Прибрати форматування', click: act({ type: 'fmt', value: 'clear' }) },
+        ],
+      },
+      { type: 'separator' }
+    );
+  }
+  tpl.push(
+    { label: 'Новий стікер', click: () => createSticker(win) },
+    {
+      label: 'Колір',
+      submenu: model.COLORS.map((c) => ({ label: COLOR_NAMES[c], type: 'radio', checked: s.color === c, click: act({ type: 'color', value: c }) })),
+    },
+    { label: s.shared ? 'Спільний стікер…' : 'Поділитися з другом…', click: act({ type: 'share' }) },
+    { label: 'Налаштування…', click: () => openSettings() },
+    { type: 'separator' },
+    { label: 'Викинути стікер…', click: act({ type: 'delete' }) }
+  );
+  Menu.buildFromTemplate(tpl).popup({ window: win });
+}
+
+ipcMain.on('sticker:menu', (e, info) => {
+  const win = BrowserWindow.fromWebContents(e.sender);
+  if (win && win.stickerId) showStickerMenu(win, info && typeof info === 'object' ? info : {});
+});
 
 // ---------- автозапуск ----------
 

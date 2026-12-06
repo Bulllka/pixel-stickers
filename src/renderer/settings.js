@@ -58,6 +58,15 @@
     b.addEventListener('click', () => set({ [b.parentElement.dataset.key]: b.dataset.value }))
   );
   $('#autostart').addEventListener('click', () => set({ autostart: !s.autostart }));
+  const tb = () => s.toolbar || { hover: false, hide: [] };
+  document.querySelectorAll('#tools-opts .opt').forEach((b) =>
+    b.addEventListener('click', () => {
+      const hide = new Set(tb().hide);
+      hide.has(b.dataset.tool) ? hide.delete(b.dataset.tool) : hide.add(b.dataset.tool);
+      set({ toolbar: { ...tb(), hide: [...hide] } });
+    })
+  );
+  $('#tools-hover').addEventListener('click', () => set({ toolbar: { ...tb(), hover: !tb().hover } }));
 
   let nameTimer;
   $('#name').addEventListener('input', (e) => {
@@ -77,6 +86,8 @@
       if (b.dataset.value === 'desktop' && !s.canDesktop) b.disabled = true;
     });
     $('#autostart').classList.toggle('on', s.autostart);
+    document.querySelectorAll('#tools-opts .opt').forEach((b) => b.classList.toggle('on', !tb().hide.includes(b.dataset.tool)));
+    $('#tools-hover').classList.toggle('on', !!tb().hover);
     document.querySelectorAll('.seg[data-key="fontSize"] .pbtn').forEach((b) =>
       b.classList.toggle('on', b.dataset.value === s.fontSize)
     );

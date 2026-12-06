@@ -6,6 +6,7 @@
         content="default-src 'self'; img-src 'self' data:; style-src 'self'; font-src 'self'; script-src 'self'">
   <title>Pixel Sticker</title>
   <link rel="stylesheet" href="../../node_modules/@fontsource/pixelify-sans/400.css">
+  <link rel="stylesheet" href="../../node_modules/@fontsource/pixelify-sans/700.css">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -37,6 +38,18 @@
   </div>
 
   <div id="list"></div>
+
+  <div id="fmtbar" class="pixbox">
+    <button class="fb" data-k="b" title="Жирний (Ctrl+B)"><b>Ж</b></button>
+    <button class="fb" data-k="i" title="Курсив (Ctrl+I)"><i>К</i></button>
+    <button class="fb" data-k="u" title="Підкреслений (Ctrl+U)"><u>П</u></button>
+    <span class="sep"></span>
+    <span id="fb-inks"></span>
+    <span class="sep"></span>
+    <span id="fb-marks"></span>
+    <span class="sep"></span>
+    <button class="fb" data-k="clear" title="Прибрати форматування">✕</button>
+  </div>
   <div id="grip" title="Потягни, щоб змінити розмір"></div>
 
   <div id="confirm">
@@ -48,6 +61,7 @@
   </div>
 
   <script src="paper.js"></script>
+  <script src="rich.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

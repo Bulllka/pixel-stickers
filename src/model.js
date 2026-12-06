@@ -9,18 +9,45 @@ const COLORS = ['parchment', 'butter', 'peach', 'rose', 'mint', 'sky'];
 
 const now = () => Date.now();
 
+const INKS = ['red', 'blue', 'green', 'purple'];
+const MARKS = ['yellow', 'pink', 'green'];
+
+// Форматування справи: шматки тексту зі стилями. Склеєні шматки мають дорівнювати text.
+function cleanRich(rich, text) {
+  if (!Array.isArray(rich) || !rich.length || rich.length > 300) return null;
+  const out = [];
+  for (const r of rich) {
+    if (!r || typeof r.t !== 'string' || !r.t) continue;
+    const n = { t: r.t.replace(/\n/g, ' ') };
+    if (r.b) n.b = true;
+    if (r.i) n.i = true;
+    if (r.u) n.u = true;
+    if (INKS.includes(r.c)) n.c = r.c;
+    if (MARKS.includes(r.h)) n.h = r.h;
+    out.push(n);
+  }
+  if (out.map((r) => r.t).join('') !== text) return null;
+  return out.some((r) => r.b || r.i || r.u || r.c || r.h) ? out : null;
+}
+
 function cleanItem(it) {
   if (!it || typeof it.id !== 'string' || it.id.length > 64) return null;
   const pos = Number(it.pos);
-  return {
+  const text = String(it.text ?? '').replace(/\n/g, ' ').slice(0, MAX_TEXT);
+  const out = {
     id: it.id,
-    text: String(it.text ?? '').replace(/\n/g, ' ').slice(0, MAX_TEXT),
+    text,
     done: !!it.done,
     deleted: !!it.deleted,
     pos: Number.isFinite(pos) ? pos : 0,
     updatedAt: Number(it.updatedAt) || 0,
   };
+  const rich = cleanRich(it.rich, text);
+  if (rich) out.rich = rich;
+  return out;
 }
+
+const richKey = (i) => (i.rich ? JSON.stringify(i.rich) : '');
 
 // Приводить стікер зі старого формату (без pos) до нового.
 function normalizeSticker(s) {
@@ -38,7 +65,7 @@ function visibleItems(s) {
   return s.items
     .filter((i) => !i.deleted)
     .sort((a, b) => a.pos - b.pos || (a.id < b.id ? -1 : 1))
-    .map(({ id, text, done }) => ({ id, text, done }));
+    .map(({ id, text, done, rich }) => (rich ? { id, text, done, rich } : { id, text, done }));
 }
 
 // Застосовує список справ з вікна (у порядку показу). Повертає true, якщо щось змінилось.
@@ -83,16 +110,21 @@ function applyLocal(s, incoming) {
     seen.add(it.id);
     const ex = byId.get(it.id);
     if (!ex) {
-      s.items.push({ id: it.id, text: it.text, done: it.done, deleted: false, pos: pos[idx], updatedAt: t });
+      const n = { id: it.id, text: it.text, done: it.done, deleted: false, pos: pos[idx], updatedAt: t };
+      if (it.rich) n.rich = it.rich;
+      s.items.push(n);
       changed = true;
-    } else if (ex.deleted || ex.text !== it.text || ex.done !== it.done || ex.pos !== pos[idx]) {
+    } else if (ex.deleted || ex.text !== it.text || ex.done !== it.done || ex.pos !== pos[idx] || richKey(ex) !== richKey(it)) {
       Object.assign(ex, { text: it.text, done: it.done, deleted: false, pos: pos[idx], updatedAt: Math.max(t, ex.updatedAt + 1) });
+      if (it.rich) ex.rich = it.rich;
+      else delete ex.rich;
       changed = true;
     }
   });
   for (const ex of s.items) {
     if (!ex.deleted && !seen.has(ex.id)) {
       Object.assign(ex, { deleted: true, text: '', done: false, updatedAt: Math.max(t, ex.updatedAt + 1) });
+      delete ex.rich;
       changed = true;
     }
   }
@@ -108,7 +140,7 @@ function setColor(s, color) {
   return true;
 }
 
-const key = (i) => JSON.stringify([i.deleted, i.done, i.text, i.pos]);
+const key = (i) => JSON.stringify([i.deleted, i.done, i.text, i.pos, richKey(i)]);
 const newer = (a, b) => a.updatedAt > b.updatedAt || (a.updatedAt === b.updatedAt && key(a) > key(b));
 
 // Зливає стан від друга. Повертає true, якщо щось змінилось.
@@ -128,6 +160,7 @@ function mergeRemote(s, remote) {
       changed = true;
     } else if (newer(r, ex)) {
       Object.assign(ex, r);
+      if (!r.rich) delete ex.rich;
       changed = true;
     }
   }

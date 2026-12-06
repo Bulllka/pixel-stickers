@@ -89,6 +89,7 @@ section { margin-bottom: calc(var(--u) * 4); }
 }
 .inline .pixinput { margin-top: 0; }
 .pixinput:focus { box-shadow: inset var(--u) var(--u) 0 var(--shade), 0 0 0 var(--u) #e0a14a; }
+.hint { margin: calc(var(--u) * 1) 0 0; font-size: 13px; color: #7a5a35; }
 .msg { min-height: 1.2em; margin: 0; font-size: 14px; }
 .msg.err { color: #a8483a; }
 .msg.ok { color: #3f7a2c; }

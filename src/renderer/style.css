@@ -120,6 +120,54 @@ button:focus-visible { outline: var(--u) dotted var(--out); outline-offset: 0; }
 }
 ::selection { background: var(--shade); color: var(--ink); }
 
+/* форматування всередині справи */
+.f-b { font-weight: 700; }
+.f-i { font-style: italic; }
+.f-u { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+[data-c='red'] { color: #b8432f; }
+[data-c='blue'] { color: #2f5f9e; }
+[data-c='green'] { color: #3f7a2c; }
+[data-c='purple'] { color: #7a3f8a; }
+[data-h='yellow'] { background: rgba(255, 210, 80, 0.75); }
+[data-h='pink'] { background: rgba(240, 130, 150, 0.55); }
+[data-h='green'] { background: rgba(130, 200, 100, 0.55); }
+.row.done .text span { opacity: 0.75; }
+
+/* панелька міні-редактора */
+#fmtbar {
+  position: fixed;
+  display: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 2px var(--u);
+  max-width: calc(100vw - 8px);
+  z-index: 20;
+  -webkit-app-region: no-drag;
+}
+#fmtbar.open { display: flex; }
+#fmtbar .sep { width: 2px; height: 16px; background: var(--shade); margin: 0 1px; }
+#fb-inks, #fb-marks { display: flex; gap: 2px; }
+.fb {
+  min-width: 18px;
+  height: 20px;
+  padding: 0 2px;
+  border: 2px solid transparent;
+  background: transparent;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+.fb:hover { background-color: var(--shade); }
+.fb.mark:hover { filter: brightness(0.92); }
+.fb.on { border-color: var(--out); }
+
+/* кнопки лише при наведенні */
+body.tools-hover #tools { opacity: 0; transition: opacity 0.15s steps(3); }
+body.tools-hover:hover #tools { opacity: 1; }
+.tool[hidden] { display: none; }
+
 #grip {
   position: absolute;
   cursor: nwse-resize;
