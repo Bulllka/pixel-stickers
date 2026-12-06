@@ -200,6 +200,23 @@ window.Chip = (function () {
       };
       [233, 294, 349, 466].forEach(horn);
     },
+    // нова пошта: «дзінь-дон» і блискітки
+    mail() {
+      tone(N.E6, 0, 0.35, { type: 'triangle', vol: 0.16 });
+      tone(N.C6, 0.22, 0.5, { type: 'triangle', vol: 0.16 });
+      tone(N.G3 * 2, 0.22, 0.4, { type: 'square', vol: 0.03 });
+      for (let i = 0; i < 4; i++) tone(2400 + Math.random() * 1600, 0.5 + i * 0.06, 0.05, { type: 'triangle', vol: 0.04 });
+    },
+    // конверт відкривається: шурхіт паперу і висхідне арпеджіо
+    envelope() {
+      hiss(0, 0.18, { vol: 0.2, freq: 2400, freqEnd: 4200, q: 1.2 });
+      hiss(0.2, 0.12, { vol: 0.15, freq: 3200, q: 1.5 });
+      [N.C5, N.E5, N.G5, N.C6, N.E6].forEach((f, i) => tone(f, 0.25 + i * 0.07, 0.12, { vol: 0.07 }));
+      tone(N.G6, 0.62, 0.4, { type: 'triangle', vol: 0.08 });
+    },
+    whooshUp() {
+      hiss(0, 0.2, { vol: 0.12, freq: 700, freqEnd: 3000, q: 1.3 });
+    },
     miss() {
       tone(392, 0, 0.18, { type: 'triangle', vol: 0.18, slide: 360 });
       tone(311, 0.2, 0.34, { type: 'triangle', vol: 0.18, slide: 233 });

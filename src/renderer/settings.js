@@ -58,6 +58,47 @@
     b.addEventListener('click', () => set({ [b.parentElement.dataset.key]: b.dataset.value }))
   );
   $('#autostart').addEventListener('click', () => set({ autostart: !s.autostart }));
+  $('#trash-game').addEventListener('click', () => set({ trashGame: !s.trashGame }));
+
+  // ---------- друзі ----------
+  function renderFriends() {
+    const box = $('#friends');
+    box.textContent = '';
+    for (const f of s.friends || []) {
+      const row = document.createElement('div');
+      row.className = 'friend' + (f.online ? ' online' : '');
+      const dot = document.createElement('span');
+      dot.className = 'dot';
+      dot.title = f.online ? 'онлайн' : 'офлайн';
+      const nm = document.createElement('span');
+      nm.className = 'nm';
+      nm.textContent = f.name;
+      const copy = document.createElement('button');
+      copy.textContent = 'код';
+      copy.title = 'Скопіювати код друга ще раз';
+      copy.addEventListener('click', () => {
+        api.copyFriend(f.id);
+        friendMsg('ok', 'Код скопійовано: ' + f.code);
+      });
+      const del = document.createElement('button');
+      del.textContent = '×';
+      del.title = 'Прибрати друга';
+      del.addEventListener('click', () => {
+        if (del.dataset.sure) api.removeFriend(f.id);
+        else { del.dataset.sure = '1'; del.textContent = 'точно?'; }
+      });
+      row.append(dot, nm, copy, del);
+      box.appendChild(row);
+    }
+  }
+  function friendMsg(kind, text) {
+    $('#friend-msg').className = 'msg ' + kind;
+    $('#friend-msg').textContent = text;
+  }
+  $('#friend-new').addEventListener('click', async () => {
+    const code = await api.createFriend();
+    friendMsg('ok', `Код скопійовано: ${code} — надішли його другу. Він вводить його в поле «Код від друга».`);
+  });
   const tb = () => s.toolbar || { hover: false, hide: [] };
   document.querySelectorAll('#tools-opts .opt').forEach((b) =>
     b.addEventListener('click', () => {
@@ -94,6 +135,9 @@
     for (const b of $('#colors').children) b.setAttribute('aria-pressed', String(b.dataset.key === s.defaultColor));
     if (document.activeElement !== $('#name')) $('#name').value = s.name || '';
     $('#score').textContent = s.score;
+    $('#trash-game').classList.toggle('on', !!s.trashGame);
+    document.querySelectorAll('.opts[data-key="checks"] .opt').forEach((b) => b.classList.toggle('on', b.dataset.value === s.checks));
+    renderFriends();
   }
 
   // ---------- приєднання за кодом ----------
@@ -108,7 +152,9 @@
     const res = await api.join(code);
     if (res.ok) {
       msg.className = 'msg ok';
-      msg.textContent = res.already ? 'Цей стікер у тебе вже є.' : 'Готово! Стікер з’явиться, щойно друг буде онлайн.';
+      msg.textContent = res.friend
+        ? res.already ? 'Цей друг уже в списку.' : 'Друга додано! Тепер діліться стікерами кнопкою «Поділитися з …».'
+        : res.already ? 'Цей стікер у тебе вже є.' : 'Готово! Стікер з’явиться, щойно друг буде онлайн.';
       $('#code').value = '';
     } else {
       msg.className = 'msg err';

@@ -235,6 +235,24 @@ body.tools-hover:hover #tools { opacity: 1; }
   overflow-wrap: anywhere;
 }
 #share-yes { display: none; }
+#share-friends { display: flex; flex-direction: column; gap: var(--u); margin-bottom: calc(var(--u) * 2); }
+#share-friends:empty { display: none; }
+.friend-btn { margin: 0 !important; text-align: left; font-size: 14px; }
+.friend-btn .dot {
+  display: inline-block;
+  width: calc(var(--u) * 2);
+  height: calc(var(--u) * 2);
+  margin-right: calc(var(--u) * 2);
+  background: #b9a98a;
+  vertical-align: middle;
+}
+.friend-btn.online .dot { background: #6fae4e; }
+.friend-btn.shared { background: var(--shade); }
+#share-title { margin-top: 0; }
+
+/* режими галочок */
+body.checks-hover .row:not(:hover):not(.done) .check { opacity: 0; }
+body.checks-never .check { display: none; }
 #sharebox.shared #share-off { display: none; }
 #sharebox.shared #share-yes { display: block; }
 

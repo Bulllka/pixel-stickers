@@ -26,17 +26,33 @@ function newCode() {
   return out;
 }
 
-function normalizeCode(input) {
-  const s = String(input || '')
+// Код друга — «F» + 24 символи. Він відкриває канал дружби, через який
+// програми самі передають одна одній запрошення до нових спільних стікерів.
+const newFriendCode = () => 'F' + newCode();
+
+function clean(input) {
+  return String(input || '')
     .toUpperCase()
-    .replace(/O/g, '0')
-    .replace(/[IL]/g, '1')
     .replace(/[^0-9A-Z]/g, '');
-  if (s.length !== CODE_LEN || [...s].some((c) => !ALPHABET.includes(c))) return null;
-  return s;
+}
+const valid = (s) => s.length === CODE_LEN && [...s].every((c) => ALPHABET.includes(c));
+const fix = (s) => s.replace(/O/g, '0').replace(/[IL]/g, '1');
+
+// Повертає { kind: 'sticker' | 'friend', code } або null
+function parseCode(input) {
+  const s = clean(input);
+  if (s.length === CODE_LEN + 1 && s[0] === 'F' && valid(fix(s.slice(1)))) return { kind: 'friend', code: 'F' + fix(s.slice(1)) };
+  if (valid(fix(s))) return { kind: 'sticker', code: fix(s) };
+  return null;
 }
 
-const prettyCode = (code) => code.match(/.{1,4}/g).join('-');
+function normalizeCode(input) {
+  const p = parseCode(input);
+  return p && p.kind === 'sticker' ? p.code : null;
+}
+
+const prettyCode = (code) =>
+  code.length === CODE_LEN + 1 ? 'F-' + code.slice(1).match(/.{1,4}/g).join('-') : code.match(/.{1,4}/g).join('-');
 const sha = (s) => crypto.createHash('sha256').update(s).digest();
 const topicOf = (code) => sha('pixel-stickers/topic/v1/' + code);
 const topicHex = (code) => topicOf(code).toString('hex');
@@ -92,6 +108,15 @@ class P2P extends EventEmitter {
 
   sendTo(peer, hex, state) {
     if (peer.authed.has(hex)) this._write(peer, { t: 'state', topic: hex, state });
+  }
+
+  // Довільні повідомлення в межах теми (запрошення від друзів тощо)
+  broadcastMsg(hex, msg) {
+    for (const p of this.peers) if (p.authed.has(hex)) this._write(p, { t: 'msg', topic: hex, msg });
+  }
+
+  sendMsg(peer, hex, msg) {
+    if (peer.authed.has(hex)) this._write(peer, { t: 'msg', topic: hex, msg });
   }
 
   async destroy() {
@@ -174,6 +199,10 @@ class P2P extends EventEmitter {
         if (hex && peer.authed.has(hex)) this.emit('state', hex, m.state);
         break;
 
+      case 'msg':
+        if (hex && peer.authed.has(hex) && m.msg && typeof m.msg === 'object') this.emit('msg', hex, m.msg, peer);
+        break;
+
       case 'leave':
         if (hex && peer.authed.delete(hex)) {
           peer.replied.delete(hex);
@@ -184,4 +213,4 @@ class P2P extends EventEmitter {
   }
 }
 
-module.exports = { P2P, newCode, normalizeCode, prettyCode, topicHex };
+module.exports = { P2P, newCode, newFriendCode, parseCode, normalizeCode, prettyCode, topicHex };

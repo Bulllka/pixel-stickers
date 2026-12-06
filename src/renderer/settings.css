@@ -89,6 +89,30 @@ section { margin-bottom: calc(var(--u) * 4); }
 }
 .inline .pixinput { margin-top: 0; }
 .pixinput:focus { box-shadow: inset var(--u) var(--u) 0 var(--shade), 0 0 0 var(--u) #e0a14a; }
+#friends { display: flex; flex-direction: column; gap: var(--u); margin-bottom: calc(var(--u) * 2); }
+.friend {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 2);
+  background: #fffaf0;
+  border: var(--u) solid var(--out);
+  padding: var(--u) calc(var(--u) * 2);
+  font-size: 14px;
+}
+.friend .dot { width: calc(var(--u) * 2); height: calc(var(--u) * 2); background: #b9a98a; flex: none; }
+.friend.online .dot { background: #6fae4e; }
+.friend .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.friend button {
+  font: inherit;
+  font-size: 13px;
+  background: none;
+  border: 0;
+  color: #7a5a35;
+  cursor: pointer;
+  padding: 0 var(--u);
+}
+.friend button:hover { color: var(--ink); text-decoration: underline; }
+#friend-new { margin: 0; }
 .hint { margin: calc(var(--u) * 1) 0 0; font-size: 13px; color: #7a5a35; }
 .msg { min-height: 1.2em; margin: 0; font-size: 14px; }
 .msg.err { color: #a8483a; }

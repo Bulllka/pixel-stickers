@@ -1,0 +1,20 @@
+#game { cursor: pointer; }
+#title { top: 6px; left: 50%; font-size: 18px; }
+#sub { top: 32px; left: 50%; }
+#later {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 2px solid #2b1a12;
+  background: #f6e7c1;
+  color: #2b1a12;
+  font: 16px/1 'Pixelify Sans', monospace;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s steps(3);
+}
+body:hover #later { opacity: 1; }
+body.opening #later, body.opening #sub { display: none; }

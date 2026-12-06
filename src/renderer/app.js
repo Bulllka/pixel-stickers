@@ -59,6 +59,10 @@
   function applySettings(s) {
     if (!s) return;
     if (FONT_PX[s.fontSize]) root.style.setProperty('--fs', FONT_PX[s.fontSize] + 'px');
+    if (s.checks) {
+      document.body.classList.toggle('checks-hover', s.checks === 'hover');
+      document.body.classList.toggle('checks-never', s.checks === 'never');
+    }
     if (s.toolbar) {
       toolbar = s.toolbar;
       for (const [k, sel] of Object.entries(TOOL_IDS)) $(sel).hidden = toolbar.hide.includes(k);
@@ -442,7 +446,33 @@
 
   // ---------- спільний стікер ----------
 
+  function renderFriends() {
+    const box = $('#share-friends');
+    box.textContent = '';
+    const friends = share.friends || [];
+    $('#share-title').textContent = friends.length
+      ? 'Поділитися з другом — він побачить ці справи й зможе відмічати:'
+      : 'Додай друга один раз (Друзі й коди) — і ділитимешся без кодів.';
+    for (const f of friends) {
+      const b = document.createElement('button');
+      b.className = 'pbtn friend-btn' + (f.online ? ' online' : '') + (f.sharedWith ? ' shared' : '');
+      const dot = document.createElement('span');
+      dot.className = 'dot';
+      b.append(dot, document.createTextNode(f.sharedWith ? `✓ ${f.name}` : `Поділитися з ${f.name}`));
+      b.title = f.sharedWith
+        ? 'Уже спільний з цим другом'
+        : f.online ? 'Друг онлайн — стікер прийде до нього поштою зараз' : 'Друг офлайн — стікер прийде поштою, коли ви обидва будете онлайн';
+      b.disabled = f.sharedWith || f.waiting;
+      b.addEventListener('click', async () => {
+        share = await api.shareFriend(f.id);
+        renderShare();
+      });
+      box.appendChild(b);
+    }
+  }
+
   function renderShare() {
+    renderFriends();
     sharebox.classList.toggle('shared', !!share.shared);
     const btn = $('#btn-share');
     if (!share.shared) {
@@ -464,7 +494,8 @@
     renderShare();
   });
 
-  $('#share-on').addEventListener('click', async () => {
+  $('#share-on').addEventListener('click', async (e) => {
+    e.preventDefault();
     share = await api.share();
     renderShare();
   });

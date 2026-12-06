@@ -332,12 +332,20 @@
     stateT += dt;
     switch (state) {
       case 'crumple':
-        dim = Math.min(1, stateT / 0.3);
-        if (stateT > 0.75) {
+        if (!data.simple) dim = Math.min(1, stateT / 0.3);
+        if (stateT > 0.75 && data.simple) {
+          // без гри: м'ячик «пуф» — і нема
+          setState('poof');
+          S.plop();
+          burst(ball.x, ball.y, 14, [theme.light, theme.base, theme.shade, '#fff7de'], 80, 0.4);
+        } else if (stateT > 0.75) {
           setState('binIn');
           S.pop();
           burst(ball.x, ball.y, 6, [theme.light, theme.base, theme.shade], 70, 0.6);
         }
+        break;
+      case 'poof':
+        if (stateT > 0.45) finish();
         break;
       case 'binIn': {
         const p = Math.min(1, stateT / 0.35);
@@ -477,6 +485,16 @@
     }
 
     const ballBehind = inBin;
+    if (state === 'poof') {
+      const k = Math.max(0, 1 - Math.floor((stateT / 0.25) * 4) / 4); // зменшується кадрами
+      const size = Math.round((R * 2 + 1) * k);
+      if (size > 0) ctx.drawImage(balls[0], Math.round(ball.x - size / 2), Math.round(ball.y - size / 2), size, size);
+      for (const q of particles) {
+        ctx.fillStyle = q.color;
+        ctx.fillRect(Math.round(q.x), Math.round(q.y), q.size, q.size);
+      }
+      return;
+    }
     if (state === 'crumple') drawCrumple(stateT);
     else if (ballBehind) drawBall();
 

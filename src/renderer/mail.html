@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; img-src 'self' data:; style-src 'self'; font-src 'self'; script-src 'self'">
+  <title>Пошта</title>
+  <link rel="stylesheet" href="../../node_modules/@fontsource/pixelify-sans/400.css">
+  <link rel="stylesheet" href="trash.css">
+  <link rel="stylesheet" href="mail.css">
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div id="hud">
+    <div class="lbl" id="title"></div>
+    <div class="lbl small" id="sub">натисни, щоб відкрити</div>
+  </div>
+  <button id="later" title="Відкрити пізніше (є в меню трею)">×</button>
+  <script src="paper.js"></script>
+  <script src="sound.js"></script>
+  <script src="mail.js"></script>
+</body>
+</html>

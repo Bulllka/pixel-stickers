@@ -5,7 +5,7 @@ const crypto = require('node:crypto');
 const iconArt = require('./icon-art');
 const model = require('./model');
 const zorder = require('./zorder');
-const { P2P, newCode, normalizeCode, prettyCode, topicHex } = require('./p2p');
+const { P2P, newCode, newFriendCode, parseCode, normalizeCode, prettyCode, topicHex } = require('./p2p');
 const updater = require('./updater');
 
 const DEFAULT_SIZE = { width: 270, height: 300 };
@@ -23,7 +23,10 @@ const DEFAULT_SETTINGS = {
   name: '',
   score: 0,
   toolbar: { hover: false, hide: [] },
+  checks: 'always', // always | hover | never
+  trashGame: true,
 };
+const CHECK_MODES = ['always', 'hover', 'never'];
 const TOOL_KEYS = ['new', 'color', 'share', 'settings', 'del'];
 
 let store = { version: 2, settings: { ...DEFAULT_SETTINGS }, stickers: [] };
@@ -41,6 +44,9 @@ function loadStore() {
     }
   }
   store.stickers.forEach(model.normalizeSticker);
+  if (!Array.isArray(store.friends)) store.friends = [];
+  if (!Array.isArray(store.mail)) store.mail = [];
+  if (!Array.isArray(store.ignored)) store.ignored = [];
   const tb = store.settings.toolbar;
   if (!tb || typeof tb !== 'object' || !Array.isArray(tb.hide)) store.settings.toolbar = { hover: false, hide: [] };
 }
@@ -77,6 +83,31 @@ function broadcastSoon(s) {
 p2p.on('authed', (hex, peer) => {
   const s = stickerByTopic(hex);
   if (s) p2p.sendTo(peer, hex, model.exportState(s));
+  // друг з'явився онлайн — надсилаємо йому всі стікери, якими з ним поділились
+  const f = friendByTopic(hex);
+  if (f) {
+    for (const st of store.stickers) {
+      if (st.shared && (st.shared.with || []).includes(f.code)) p2p.sendMsg(peer, hex, inviteFor(st));
+    }
+  }
+});
+p2p.on('msg', (hex, msg) => {
+  const f = friendByTopic(hex);
+  if (!f || msg.kind !== 'invite') return;
+  const code = normalizeCode(msg.code);
+  if (!code) return;
+  if (store.stickers.some((s) => s.shared && s.shared.code === code)) return;
+  if (store.ignored.includes(code) || store.mail.some((m) => m.code === code)) return;
+  store.mail.push({
+    code,
+    from: String(msg.from || '').trim().slice(0, 24) || f.name || 'Друг',
+    color: model.COLORS.includes(msg.color) ? msg.color : 'parchment',
+    at: Date.now(),
+  });
+  if (store.mail.length > 50) store.mail = store.mail.slice(-50);
+  save();
+  showMail();
+  buildTrayMenu();
 });
 p2p.on('state', (hex, state) => {
   const s = stickerByTopic(hex);
@@ -87,12 +118,147 @@ p2p.on('state', (hex, state) => {
 p2p.on('peers', (hex) => {
   const s = stickerByTopic(hex);
   if (s) sendToSticker(s.id, 'sticker:share', shareInfo(s));
+  const f = friendByTopic(hex);
+  if (f) {
+    const names = p2p.peerNames(hex);
+    if (names[0] && f.name !== names[0]) {
+      f.name = names[0];
+      save();
+    }
+    refreshFriendsUI();
+  }
 });
 
-function shareInfo(s) {
-  if (!s.shared) return { shared: false };
-  return { shared: true, code: prettyCode(s.shared.code), peers: p2p.peerNames(topicHex(s.shared.code)) };
+// ---------- друзі й пошта ----------
+// store.friends: [{ code, name, mine, addedAt }] — канал дружби відкривається кодом один раз;
+// store.mail: запрошення від друзів, які ще не відкриті; store.ignored: викинуті спільні стікери.
+
+const friendByTopic = (hex) => store.friends.find((f) => topicHex(f.code) === hex);
+const friendIdOf = (code) => topicHex(code).slice(0, 16);
+
+function friendsView() {
+  return store.friends.map((f) => {
+    const online = p2p.peerNames(topicHex(f.code));
+    return {
+      id: friendIdOf(f.code),
+      name: online[0] || f.name || (f.mine ? 'Чекаю, поки друг введе код…' : 'Друг'),
+      online: online.length > 0,
+      waiting: !!f.mine && !f.name && !online.length,
+      code: prettyCode(f.code),
+    };
+  });
 }
+
+function refreshFriendsUI() {
+  if (settingsWin && !settingsWin.isDestroyed()) settingsWin.webContents.send('settings:data', settingsView());
+  for (const s of store.stickers) sendToSticker(s.id, 'sticker:share', shareInfo(s));
+}
+
+function addFriend(code, mine = false) {
+  if (store.friends.some((f) => f.code === code)) return false;
+  store.friends.push({ code, name: mine ? '' : 'Друг', mine, addedAt: Date.now() });
+  p2p.join(code);
+  save();
+  refreshFriendsUI();
+  return true;
+}
+
+function removeFriend(id) {
+  const f = store.friends.find((x) => friendIdOf(x.code) === id);
+  if (!f) return;
+  p2p.leave(topicHex(f.code));
+  store.friends = store.friends.filter((x) => x !== f);
+  for (const s of store.stickers) if (s.shared && s.shared.with) s.shared.with = s.shared.with.filter((c) => c !== f.code);
+  save();
+  refreshFriendsUI();
+}
+
+const inviteFor = (s) => ({ kind: 'invite', code: s.shared.code, color: s.color, from: store.settings.name || '' });
+
+function ensureShared(s) {
+  if (s.shared) return;
+  s.shared = { code: newCode(), createdAt: Date.now() };
+  if (!s.colorAt) s.colorAt = Date.now(); // друг отримає колір автора
+  p2p.join(s.shared.code);
+}
+
+function shareWithFriend(s, f) {
+  ensureShared(s);
+  s.shared.with = [...new Set([...(s.shared.with || []), f.code])];
+  save();
+  p2p.broadcastMsg(topicHex(f.code), inviteFor(s));
+}
+
+function shareInfo(s) {
+  const with_ = new Set(((s.shared && s.shared.with) || []).map(friendIdOf));
+  const friends = friendsView().map((f) => ({ id: f.id, name: f.name, online: f.online, waiting: f.waiting, sharedWith: with_.has(f.id) }));
+  if (!s.shared) return { shared: false, friends };
+  return { shared: true, code: prettyCode(s.shared.code), peers: p2p.peerNames(topicHex(s.shared.code)), friends };
+}
+
+let mailWin = null;
+const mailView = () => ({
+  count: store.mail.length,
+  from: [...new Set(store.mail.map((m) => m.from))].join(', '),
+  colors: store.mail.map((m) => m.color),
+});
+
+function showMail() {
+  if (!store.mail.length) {
+    if (mailWin && !mailWin.isDestroyed()) mailWin.close();
+    return;
+  }
+  if (mailWin && !mailWin.isDestroyed()) {
+    mailWin.webContents.send('mail:data', mailView());
+    mailWin.showInactive();
+    return;
+  }
+  const wa = screen.getPrimaryDisplay().workArea;
+  const w = 260, h = 230;
+  mailWin = new BrowserWindow({
+    x: wa.x + wa.width - w - 12,
+    y: wa.y + wa.height - h - 4,
+    width: w,
+    height: h,
+    frame: false,
+    transparent: true,
+    backgroundColor: '#00000000',
+    hasShadow: false,
+    resizable: false,
+    maximizable: false,
+    minimizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    show: false,
+    title: 'Пошта',
+    webPreferences: { ...webPrefs(), backgroundThrottling: false },
+  });
+  mailWin.setAlwaysOnTop(true, 'floating');
+  mailWin.loadFile(path.join(__dirname, 'renderer', 'mail.html'));
+  mailWin.once('ready-to-show', () => mailWin && !mailWin.isDestroyed() && mailWin.showInactive());
+  mailWin.on('closed', () => (mailWin = null));
+}
+
+ipcMain.handle('mail:get', () => mailView());
+ipcMain.on('mail:open', () => {
+  const list = store.mail;
+  store.mail = [];
+  save();
+  const b = mailWin && !mailWin.isDestroyed() ? mailWin.getBounds() : screen.getPrimaryDisplay().workArea;
+  list.forEach((m, i) => {
+    const s = createSticker(null, {
+      color: m.color,
+      shared: { code: m.code, joinedAt: Date.now() },
+      at: { x: b.x - DEFAULT_SIZE.width + 40 - i * 34, y: b.y - DEFAULT_SIZE.height + 60 - i * 26 },
+    });
+    p2p.join(m.code);
+    sendToSticker(s.id, 'sticker:share', shareInfo(s));
+  });
+  buildTrayMenu();
+  setTimeout(() => mailWin && !mailWin.isDestroyed() && mailWin.close(), 300);
+});
+ipcMain.on('mail:later', () => mailWin && !mailWin.isDestroyed() && mailWin.hide());
 
 // ---------- вікна стікерів ----------
 
@@ -218,7 +384,14 @@ function createSticker(fromWin, extra = {}) {
     updatedAt: Date.now(),
     ...extra,
   });
-  placeNew(sticker, fromWin && !fromWin.isDestroyed() ? fromWin.getBounds() : null);
+  if (sticker.at) {
+    sticker.x = sticker.at.x;
+    sticker.y = sticker.at.y;
+    delete sticker.at;
+    keepOnScreen(sticker);
+  } else {
+    placeNew(sticker, fromWin && !fromWin.isDestroyed() ? fromWin.getBounds() : null);
+  }
   store.stickers.push(sticker);
   save();
   openWindow(sticker, { focus: true });
@@ -227,7 +400,10 @@ function createSticker(fromWin, extra = {}) {
 
 function forgetSticker(id) {
   const s = findSticker(id);
-  if (s && s.shared) p2p.leave(topicHex(s.shared.code));
+  if (s && s.shared) {
+    p2p.leave(topicHex(s.shared.code));
+    if (!store.ignored.includes(s.shared.code)) store.ignored = [...store.ignored, s.shared.code].slice(-300);
+  }
   store.stickers = store.stickers.filter((x) => x.id !== id);
   save();
 }
@@ -256,19 +432,24 @@ async function throwAway(win) {
   try { img = (await win.webContents.capturePage()).toDataURL(); } catch {}
 
   forgetSticker(id);
-  const display = screen.getDisplayMatching(bounds);
-  const wa = display.workArea;
+  const simple = !store.settings.trashGame;
+  // з грою — вікно на весь екран; без гри — лише навколо стікера, щоб нічого не перекривати
+  const M = 40;
+  const area = simple
+    ? { x: bounds.x - M, y: bounds.y - M, width: bounds.width + 2 * M, height: bounds.height + 2 * M }
+    : screen.getDisplayMatching(bounds).workArea;
 
   if (trashWin && !trashWin.isDestroyed()) trashWin.destroy();
   trashPayload = {
     img,
+    simple,
     color: s.color,
-    rect: { x: bounds.x - wa.x, y: bounds.y - wa.y, width: bounds.width, height: bounds.height },
+    rect: { x: bounds.x - area.x, y: bounds.y - area.y, width: bounds.width, height: bounds.height },
     score: store.settings.score,
     stickerId: id,
   };
   trashWin = new BrowserWindow({
-    ...wa,
+    ...area,
     frame: false,
     transparent: true,
     backgroundColor: '#00000000',
@@ -307,7 +488,7 @@ ipcMain.on('trash:done', (e, points) => {
 // ---------- налаштування ----------
 
 function stickerSettings() {
-  return { fontSize: store.settings.fontSize, toolbar: store.settings.toolbar };
+  return { fontSize: store.settings.fontSize, toolbar: store.settings.toolbar, checks: store.settings.checks };
 }
 
 function settingsView() {
@@ -321,6 +502,9 @@ function settingsView() {
     score: st.score,
     canDesktop: zorder.canDesktop(),
     toolbar: st.toolbar,
+    checks: st.checks,
+    trashGame: !!st.trashGame,
+    friends: friendsView(),
     update: updater.view,
   };
 }
@@ -383,7 +567,9 @@ ipcMain.on('settings:set', (e, patch) => {
       hide: (Array.isArray(patch.toolbar.hide) ? patch.toolbar.hide : []).filter((k) => TOOL_KEYS.includes(k)),
     };
   }
-  if (patch.fontSize || patch.toolbar) {
+  if (CHECK_MODES.includes(patch.checks)) st.checks = patch.checks;
+  if (typeof patch.trashGame === 'boolean') st.trashGame = patch.trashGame;
+  if (patch.fontSize || patch.toolbar || patch.checks) {
     for (const win of windows.values()) win.webContents.send('sticker:settings', stickerSettings());
   }
   if (model.COLORS.includes(patch.defaultColor)) st.defaultColor = patch.defaultColor;
@@ -406,8 +592,14 @@ updater.on('change', (view) => {
 });
 
 ipcMain.handle('share:join', (e, input) => {
-  const code = normalizeCode(input);
-  if (!code) return { ok: false, error: 'Код не схожий на справжній — перевір, чи скопійовано повністю.' };
+  const parsed = parseCode(input);
+  if (!parsed) return { ok: false, error: 'Код не схожий на справжній — перевір, чи скопійовано повністю.' };
+  if (parsed.kind === 'friend') {
+    const added = addFriend(parsed.code);
+    return { ok: true, friend: true, already: !added };
+  }
+  const code = parsed.code;
+  store.ignored = store.ignored.filter((c) => c !== code);
   const existing = store.stickers.find((s) => s.shared && s.shared.code === code);
   if (existing) {
     const win = windows.get(existing.id);
@@ -470,6 +662,26 @@ ipcMain.handle('share:start', (e) => {
     p2p.join(s.shared.code);
   }
   return shareInfo(s);
+});
+
+ipcMain.handle('share:friend', (e, id) => {
+  const s = findSticker(stickerIdOf(e));
+  const f = store.friends.find((x) => friendIdOf(x.code) === id);
+  if (!s || !f) return shareInfo(s || {});
+  shareWithFriend(s, f);
+  return shareInfo(s);
+});
+
+ipcMain.handle('friend:create', () => {
+  const code = newFriendCode();
+  addFriend(code, true);
+  clipboard.writeText(prettyCode(code));
+  return prettyCode(code);
+});
+ipcMain.on('friend:remove', (e, id) => removeFriend(String(id)));
+ipcMain.on('friend:copy', (e, id) => {
+  const f = store.friends.find((x) => friendIdOf(x.code) === id);
+  if (f) clipboard.writeText(prettyCode(f.code));
 });
 
 ipcMain.handle('share:stop', (e) => {
@@ -553,7 +765,8 @@ function buildTrayMenu() {
   tray.setContextMenu(
     Menu.buildFromTemplate([
       { label: 'Новий стікер', click: () => createSticker() },
-      { label: 'Додати спільний стікер за кодом…', click: () => openSettings('code') },
+      ...(store.mail.length ? [{ label: `✉ Пошта: ${store.mail.length} — відкрити`, click: showMail }] : []),
+      { label: 'Друзі й коди…', click: () => openSettings('code') },
       { type: 'separator' },
       { label: 'Показати всі', click: showAll },
       { label: 'Сховати всі', click: hideAll },
@@ -608,6 +821,8 @@ if (!app.requestSingleInstanceLock()) {
     p2p.setName(store.settings.name);
     updater.init();
     for (const s of store.stickers) if (s.shared) p2p.join(s.shared.code);
+    for (const f of store.friends) p2p.join(f.code);
+    if (store.mail.length) setTimeout(showMail, 2500);
 
     createTray();
     if (!store.stickers.length) createSticker();
