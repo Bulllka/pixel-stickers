@@ -518,7 +518,7 @@ function buildTrayMenu() {
 
 function createTray() {
   tray = new Tray(appIcon());
-  tray.setToolTip('Pixel Stickers');
+  tray.setToolTip(`Pixel Stickers ${app.getVersion()}`);
   tray.on('click', () => {
     const anyVisible = [...windows.values()].some((w) => w.isVisible());
     anyVisible ? hideAll() : showAll();
