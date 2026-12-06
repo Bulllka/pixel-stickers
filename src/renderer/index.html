@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; img-src 'self' data:; style-src 'self'; font-src 'self'; script-src 'self'">
+  <title>Pixel Sticker</title>
+  <link rel="stylesheet" href="../../node_modules/@fontsource/pixelify-sans/400.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <canvas id="paper"></canvas>
+  <div id="drag"></div>
+
+  <div id="tools">
+    <button class="tool" id="btn-new" title="Новий стікер (Ctrl+N)"></button>
+    <button class="tool" id="btn-color" title="Колір папірця"></button>
+    <button class="tool" id="btn-share" title="Спільний стікер"></button>
+    <button class="tool" id="btn-settings" title="Налаштування"></button>
+    <button class="tool" id="btn-del" title="Викинути стікер"></button>
+  </div>
+  <div id="palette" class="pixbox"></div>
+
+  <div id="sharebox" class="pixbox panel">
+    <div id="share-off">
+      <p>Спільний стікер: друг бачить ті самі справи й теж може їх відмічати.</p>
+      <button class="pbtn" id="share-on">Поділитися</button>
+      <p class="small"><a href="#" id="share-join">У мене є код від друга</a></p>
+    </div>
+    <div id="share-yes">
+      <p>Код для друга:</p>
+      <div class="code" id="share-code"></div>
+      <button class="pbtn" id="share-copy">Копіювати</button>
+      <p class="small" id="share-peers"></p>
+      <button class="pbtn small" id="share-stop">Не ділитися</button>
+    </div>
+  </div>
+
+  <div id="list"></div>
+  <div id="grip" title="Потягни, щоб змінити розмір"></div>
+
+  <div id="confirm">
+    <div class="pixbox">
+      <div id="confirm-text">Викинути стікер?</div>
+      <button class="pbtn danger" id="yes">Так</button>
+      <button class="pbtn" id="no">Ні</button>
+    </div>
+  </div>
+
+  <script src="paper.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

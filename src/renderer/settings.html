@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; img-src 'self' data:; style-src 'self'; font-src 'self'; script-src 'self'">
+  <title>Pixel Stickers — налаштування</title>
+  <link rel="stylesheet" href="../../node_modules/@fontsource/pixelify-sans/400.css">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="settings.css">
+</head>
+<body class="settings">
+  <canvas id="paper"></canvas>
+  <div id="drag"></div>
+  <div id="tools"><button class="tool" id="btn-close" title="Закрити"></button></div>
+
+  <h1 id="head">Налаштування</h1>
+  <main id="content">
+
+    <section>
+      <h2>Де висять стікери</h2>
+      <div class="opts" data-key="layer">
+        <button class="opt" data-value="top"><i></i>Поверх усіх вікон</button>
+        <button class="opt" data-value="normal"><i></i>Як звичайні вікна</button>
+        <button class="opt" data-value="desktop"><i></i>На робочому столі (під вікнами)</button>
+      </div>
+    </section>
+
+    <section>
+      <div class="opts">
+        <button class="opt" id="autostart"><i></i>Запускати разом з Windows</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>Розмір тексту</h2>
+      <div class="seg" data-key="fontSize">
+        <button class="pbtn" data-value="s">Малий</button>
+        <button class="pbtn" data-value="m">Середній</button>
+        <button class="pbtn" data-value="l">Великий</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>Колір нових стікерів</h2>
+      <div id="colors" class="row-swatches"></div>
+    </section>
+
+    <section>
+      <h2>Спільні стікери</h2>
+      <ol class="howto">
+        <li><b>Ти ділишся:</b> на своєму стікері натисни кнопку з двома чоловічками → «Поділитися» → «Копіювати» і надішли код другу.</li>
+        <li><b>Друг додає:</b> вставляє цей код у поле нижче й тисне «Додати».</li>
+        <li>Готово — справи бачите обоє, коли ви обидва онлайн.</li>
+      </ol>
+      <label class="field">Твоє ім'я (бачить друг)
+        <input id="name" class="pixinput" maxlength="24" placeholder="Гравець">
+      </label>
+      <label class="field">Код від друга
+        <span class="inline">
+          <input id="code" class="pixinput" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" autocomplete="off">
+          <button class="pbtn" id="join">Додати</button>
+        </span>
+      </label>
+      <p id="join-msg" class="msg"></p>
+    </section>
+
+    <section>
+      <h2>Оновлення</h2>
+      <p id="upd-text" class="msg"></p>
+      <div class="upd-bar"><div id="upd-fill"></div></div>
+      <button class="pbtn" id="upd-btn">Перевірити</button>
+    </section>
+
+    <p class="score">Влучань у кошик: <b id="score">0</b> очок</p>
+  </main>
+
+  <script src="paper.js"></script>
+  <script src="settings.js"></script>
+</body>
+</html>

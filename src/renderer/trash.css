@@ -1,0 +1,40 @@
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  user-select: none;
+  font-family: 'Pixelify Sans', monospace;
+}
+#game {
+  position: absolute;
+  left: 0;
+  top: 0;
+  image-rendering: pixelated;
+  cursor: default;
+}
+#hud { position: absolute; inset: 0; pointer-events: none; }
+.lbl {
+  position: absolute;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 21px;
+  color: #fff7de;
+  text-shadow:
+    2px 0 #2b1a12, -2px 0 #2b1a12, 0 2px #2b1a12, 0 -2px #2b1a12,
+    2px 2px #2b1a12, -2px -2px #2b1a12, 2px -2px #2b1a12, -2px 2px #2b1a12,
+    3px 4px rgba(43, 26, 18, 0.45);
+}
+.lbl.small { font-size: 15px; color: #eadcb6; }
+.lbl.big {
+  font-size: 54px;
+  line-height: 1;
+  color: #ff9a4a;
+  text-shadow:
+    4px 0 #2b1a12, -4px 0 #2b1a12, 0 4px #2b1a12, 0 -4px #2b1a12,
+    4px 4px #2b1a12, -4px -4px #2b1a12, 4px -4px #2b1a12, -4px 4px #2b1a12,
+    6px 8px rgba(43, 26, 18, 0.45);
+}
+.lbl[hidden] { display: none; }
+#game.grab { cursor: grab; }
+#game.grabbing { cursor: grabbing; }

@@ -1,0 +1,61 @@
+{
+  "name": "pixel-stickers",
+  "productName": "Pixel Stickers",
+  "version": "1.4.0",
+  "description": "Піксельні стікери-справи на робочому столі (16-bit стиль)",
+  "main": "src/main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "icon": "node scripts/make-icon.js",
+    "dist": "npm run icon && electron-builder --win nsis",
+    "release": "npm run icon && electron-builder --win nsis --publish always"
+  },
+  "build": {
+    "appId": "com.pixelstickers.app",
+    "productName": "Pixel Stickers",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": true
+    },
+    "asarUnpack": [
+      "**/*.node",
+      "node_modules/sodium-native/**",
+      "node_modules/udx-native/**",
+      "node_modules/koffi/**",
+      "node_modules/@koromix/**"
+    ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "Bulllka",
+        "repo": "pixel-stickers",
+        "releaseType": "release"
+      }
+    ]
+  },
+  "dependencies": {
+    "@fontsource/pixelify-sans": "^5.3.0",
+    "electron-updater": "^6.8.11",
+    "hyperswarm": "^4.17.2",
+    "koffi": "^3.4.0"
+  },
+  "devDependencies": {
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0"
+  },
+  "repository": "https://github.com/Bulllka/pixel-stickers"
+}
