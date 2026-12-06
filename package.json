@@ -9,7 +9,7 @@
     "start": "electron .",
     "icon": "node scripts/make-icon.js",
     "dist": "npm run icon && electron-builder --win nsis",
-    "release": "npm run icon && electron-builder --win nsis --publish always"
+    "release": "node scripts/release.js"
   },
   "build": {
     "appId": "com.pixelstickers.app",
@@ -43,7 +43,7 @@
         "provider": "github",
         "owner": "Bulllka",
         "repo": "pixel-stickers",
-        "releaseType": "release"
+        "releaseType": "draft"
       }
     ]
   },

@@ -19,4 +19,4 @@ npm install
 npm start
 ```
 
-Нова версія: підняти `version` у `package.json`, потім `npm run release` (потрібен `GH_TOKEN`).
+Нова версія: підняти `version` у `package.json`, потім `npm run release` (потрібен `GH_TOKEN`). Скрипт створює чернетку релізу, вантажить файли і публікує реліз лише коли все на місці.
